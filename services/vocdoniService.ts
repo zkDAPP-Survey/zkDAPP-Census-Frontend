@@ -264,7 +264,7 @@ const registerErc1155Token = async ({
       type: "erc1155",
       chainID: chainId,
       externalID: externalId,
-      tags: "zkdapp-survey",
+      tags: "zkdapp-census",
       ...(startBlock != null ? { startBlock } : {}),
     }),
   });

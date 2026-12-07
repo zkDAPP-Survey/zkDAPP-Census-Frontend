@@ -1,4 +1,4 @@
-# zkDAPP Survey Frontend
+# zkDAPP-Census Frontend
 
 Mobile frontend for a decentralized survey/voting system, built with Expo + React Native.
 
