@@ -89,6 +89,7 @@ async function relayRegistration(data) {
   if (data.length !== REGISTER_CALLDATA_LENGTH) throw new Error('Unexpected registerForElection calldata length.');
 
   return serialized(async () => {
+    const t0 = Date.now(); // for timing logs
     let gasLimit;
     try {
       // Simulates the call: an invalid proof, used nullifier or wrong survey fails here without spending gas
@@ -96,9 +97,15 @@ async function relayRegistration(data) {
     } catch (error) {
       throw new Error(`The contract rejected the registration: ${revertReason(error)}`);
     }
+    const tSimulated = Date.now();
     const tx = await relayer.sendTransaction({ to: CONTRACT, data, gasLimit });
+    const tSent = Date.now();
     const receipt = await tx.wait();
+    const tMined = Date.now();
     console.log(`[relayer] registered in block ${receipt.blockNumber}, gasUsed ${receipt.gasUsed}, tx ${tx.hash}`);
+    console.log(
+      `[timing] simulate ${tSimulated - t0} ms, send ${tSent - tSimulated} ms, mined ${tMined - tSent} ms, total ${tMined - t0} ms`,
+    );
     return { txHash: tx.hash, blockNumber: receipt.blockNumber, gasUsed: receipt.gasUsed.toString() };
   });
 }

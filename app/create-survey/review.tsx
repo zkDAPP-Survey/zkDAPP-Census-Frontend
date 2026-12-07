@@ -19,7 +19,8 @@ import { useSurveyDraft } from "@/utils/SurveyDraftContext";
 
 export default function SurveyReviewStep() {
     const { draft, setDraft, resetDraft } = useSurveyDraft();
-    const [anonymity, setAnonymity] = useState(draft.anonymity ?? true);
+    // anonymous Vocdoni elections are rejected by Vochain, so the mode is fixed to off
+    const [anonymity, setAnonymity] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
 
     const onPublish = async () => {
@@ -108,9 +109,10 @@ export default function SurveyReviewStep() {
                     <View style={styles.anonRow}>
                         <View style={styles.anonCopy}>
                             <Text style={styles.anonTitle}>Anonymity Mode</Text>
-                            <Text style={styles.anonText}>Hides your identity from survey participants.</Text>
+                            <Text style={styles.anonText}>Not available: the Vocdoni network does not support anonymous elections yet.</Text>
                         </View>
                         <Switch
+                            disabled
                             value={anonymity}
                             onValueChange={(value) => {
                                 setAnonymity(value);
