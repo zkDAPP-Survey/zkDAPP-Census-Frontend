@@ -1,103 +1,103 @@
-# zkDAPP Survey Frontend
+# zkDAPP-Census Frontend
 
-Mobile frontend for a decentralized voting/survey system.  
-This app is built with Expo + React Native and currently includes a tab-based structure for:
-- `home`
-- `surveyList`
-- `newSurvey`
-- `profile`
+Mobile frontend for a decentralized survey/voting system, built with Expo + React Native.
+
+The app uses:
+- Ethereum Sepolia smart contract for survey creation, registration (eligibility proof verification) and ERC-1155 eligibility tokens
+- Pinata/Lighthouse IPFS for survey metadata
+- Census3 for building the census from ERC-1155 token holders
+- Vocdoni SDK for elections and voting
+- mopro for on-device Groth16 proof generation
+- a relayer that submits registrations on behalf of voters
 
 ## Tech Stack
 
 - Expo SDK 54
 - React 19 + React Native 0.81
-- Expo Router (file-based navigation)
+- Expo Router
 - TypeScript
+- Circom + Groth16 (eligibility circuit)
+- Solidity (survey contract)
 
 ## Prerequisites
 
-- Node.js 20 LTS (recommended)
-- npm 10+
-- Android Studio (with Android SDK installed)
-- Android Emulator or physical device
-- IDE: VS Code (recommended)
+- Node.js 20 LTS, npm 10+
+- Android Studio with Android SDK and NDK, JDK 21
+- Android emulator or physical device
+- [Valera wallet](https://github.com/zkDAPP-Survey/valera) on the same device
+- [Census3 fork](https://github.com/zkDAPP-Survey/census3) running locally
+- Pinata JWT (or Lighthouse API key)
+- Sepolia ETH for the relayer and the survey creator's wallet
 
 ## Quick Setup
 
-### 1. Install Dependencies
+### 1. Install dependencies
 
 ```bash
 npm ci
 ```
 
-> **Note:** Use `npm ci` (not `npm install`) to install exactly from the lockfile. Running `npm install` followed by `npm audit fix` will break the dependency tree.
+> Use `npm ci` (not `npm install`) to install exactly from the lockfile.
 
-### 2. Configure Android SDK Path
+### 2. Configure Android SDK path
 
-Create `android/local.properties` with your Android SDK location:
+Create `android/local.properties`:
 
 ```properties
 sdk.dir=C:\\Users\\<YourUsername>\\AppData\\Local\\Android\\Sdk
 ```
 
-**To find your SDK path:** Open Android Studio → Settings → Appearance & Behavior → System Settings → Android SDK
-
-### 3. Run The Project
-
-Start the Expo dev server:
+### 3. Configure environment variables
 
 ```bash
-npx expo start
+cp .env.example .env
 ```
 
-Build and run on Android emulator:
+Fill in your IPFS credentials. The RPC endpoint must serve the full log history from the deployment block.
+
+### 4. Run Census3
+
+Clone and run our [Census3 fork](https://github.com/zkDAPP-Survey/census3) (upstream Census3 lacks the ERC-1155 support the app needs), then check it:
 
 ```bash
-npx expo run:android
+curl http://localhost:7788/api/info
 ```
 
-## Running with Valera Wallet
+### 5. Run the relayer
 
-To test credential sharing with Valera wallet, you'll need both apps running on the same Android emulator. 
+```bash
+npm run relayer -- --keygen   # prints a key: put it into relayer/.env and fund the address with Sepolia ETH
+npm run relayer
+```
 
-**Quick steps:**
-1. Set up and run zkDAPP Survey Frontend (steps above)
-2. Set up Valera wallet - see [Valera README](../valera/README.md#quick-setup) for setup instructions
-3. Both apps will communicate via deep links on the same emulator
+### 6. Run the app
 
+```bash
+npm run reverse   # forwards Metro, Census3 and the relayer to the connected device
+npm run android
+```
+
+> Open the app from its icon. Expo Go does not work, because the app uses native modules (mopro, react-native-fs).
 
 ## Useful Scripts
 
-- `npm run start` - start Expo dev server
-- `npm run android` - run on Android emulator/device
-- `npm run ios` - run on iOS simulator/device
-- `npm run web` - run web target
+- `npm run android` - build and run on Android emulator/device
+- `npm run reverse` - forward local services to connected Android devices
+- `npm run relayer` - start the registration relayer
+- `npm run proof:service` - start the Node proof service (alternative to on-device proving)
+- `npm run assets` - re-link assets (zkey files) to Android without a full rebuild
 - `npm run lint` - run lint checks
 
 ## Project Structure
 
 ```text
-app/
-  _layout.tsx
-  (tabs)/
-    _layout.tsx
-    home.tsx
-    surveyList.tsx
-    newSurvey.tsx
-    profile.tsx
+app/                        screens (Expo Router)
+components/                 UI components
+config/                     contract, IPFS and Vocdoni configuration
+contracts/                  survey contract and Groth16 verifier
+services/                   contract and Vocdoni services
+utils/                      ZK prover, credential parsing, Vocdoni wallets
+relayer/                    registration relayer
+MoproReactNativeBindings/   mopro native bindings (prebuilt)
+zk/                         circuit, build artifacts and proof scripts
 ```
-
-## Notes
-
-- Routing is handled with Expo Router based on files under `app/`.
-- App metadata and native config live in `app.json`.
-
-
-## Developer Team
-
-- Anna Sikalenko
-- Karolina Skrypova
-- Oleh Fedunchyk
-- Oleksandr Sakalosh
-- Viktoriia Femiak
-- Yehor Lykhachov

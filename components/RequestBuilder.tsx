@@ -5,13 +5,14 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
   Linking,
   ActivityIndicator,
+  TextInput,
   Platform,
   StatusBar,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { poseidon1 } from 'poseidon-lite';
 import { palette } from '@/theme/palette';
 import {
   CREDENTIAL_TYPES,
@@ -19,6 +20,7 @@ import {
   getCredentialTypeConfig,
   getDefaultAttributesForType,
 } from '@/utils/credentialConfig';
+import { showAlert } from '@/utils/platformAlert';
 
 type RequestBuilderStep = 'credential-type' | 'attributes' | 'review';
 
@@ -26,7 +28,41 @@ interface RequestBuilderState {
   step: RequestBuilderStep;
   selectedCredentialType: CredentialType | null;
   selectedAttributes: Set<string>;
+  voteMessage: string;
   isLoading: boolean;
+}
+
+function parseVoteMessageToBigInt(voteMessage: string): bigint {
+  const trimmed = voteMessage.trim();
+  if (!trimmed) {
+    throw new Error('Please type a vote message.');
+  }
+  try {
+    return BigInt(trimmed);
+  } catch {
+    throw new Error('Vote message must be an integer value (for example: 1, 2, 42).');
+  }
+}
+
+function computeVotePoseidonHex(voteMessage: string): string {
+  const voteBigInt = parseVoteMessageToBigInt(voteMessage);
+  const hashBigInt = poseidon1([voteBigInt]);
+  return hashBigInt.toString(16).padStart(64, '0');
+}
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function createNonceChallenge(requestId: string, voteMessage: string, selectedClaims: string[]): string {
+  const canonicalClaims = [...selectedClaims].sort().join(',');
+  const payload = `${requestId}|${voteMessage.trim()}|${canonicalClaims}`;
+  return `nonce_challenge_${fnv1aHex(payload)}`;
 }
 
 interface RequestBuilderProps {
@@ -38,6 +74,7 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
     step: 'credential-type',
     selectedCredentialType: null,
     selectedAttributes: new Set(),
+    voteMessage: '',
     isLoading: false,
   });
 
@@ -80,6 +117,7 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
         step: 'credential-type',
         selectedCredentialType: null,
         selectedAttributes: new Set(),
+        voteMessage: '',
       });
     } else if (state.step === 'review') {
       setState({
@@ -100,9 +138,19 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
         throw new Error('Invalid credential type');
       }
 
-      const callbackUrl = 'zkdappsurveyfrontend://auth';
       const requestId = `req_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}`;
-      const nonce = `nonce_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}`;
+      const voteMessage = state.voteMessage.trim();
+      if (!voteMessage) {
+        throw new Error('Please type a message to bind into nonceChallenge.');
+      }
+      const voteHash = computeVotePoseidonHex(voteMessage);
+      const selectedClaims = Array.from(state.selectedAttributes);
+      const nonce = createNonceChallenge(requestId, voteMessage, selectedClaims);
+      const callbackUrl = `zkdappsurveyfrontend://auth?voteHash=${encodeURIComponent(
+        voteHash,
+      )}&requestedClaims=${encodeURIComponent(JSON.stringify(selectedClaims))}&nonceChallenge=${encodeURIComponent(
+        nonce,
+      )}`;
 
       const requestPayload = {
         version: '1.0',
@@ -111,9 +159,12 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
         aud: 'zkdapp-survey-frontend',
         nonce,
         callbackUrl,
+        ...(credentialConfig.credentialTypes
+          ? { credentialTypes: credentialConfig.credentialTypes }
+          : {}),
         credentialQuery: {
           vct: credentialConfig.vct,
-          requestedClaims: Array.from(state.selectedAttributes),
+          requestedClaims: selectedClaims,
         },
         options: {
           allowUserSelectSubset: true,
@@ -124,12 +175,15 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
         callbackUrl,
       )}&type=${encodeURIComponent(credentialConfig.vct)}&requestId=${encodeURIComponent(
         requestId,
-      )}&request=${encodeURIComponent(JSON.stringify(requestPayload))}`;
+      )}&requestedClaims=${encodeURIComponent(JSON.stringify(selectedClaims))}&request=${encodeURIComponent(JSON.stringify(requestPayload))}`;
 
       console.log('[RequestBuilder] Sending request to Valera:', {
         vct: credentialConfig.vct,
-        requestedClaims: Array.from(state.selectedAttributes),
+        requestedClaims: selectedClaims,
         requestId,
+        nonceChallenge: nonce,
+        voteMessage,
+        voteHash,
       });
 
       // In some runtimes (Expo Go), canOpenURL may return false for custom schemes
@@ -140,7 +194,7 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
       console.log('✅ [RequestBuilder] Valera opened - closing modal to await callback');
       onClose?.();
     } catch (error) {
-      Alert.alert(
+      showAlert(
         'Error',
         error instanceof Error ? error.message : 'Failed to send request',
         [{ text: 'OK' }],
@@ -187,6 +241,8 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
           <ReviewScreen
             credentialType={state.selectedCredentialType}
             selectedAttributes={state.selectedAttributes}
+            voteMessage={state.voteMessage}
+            onVoteMessageChange={(voteMessage) => setState({ ...state, voteMessage })}
           />
         )}
       </ScrollView>
@@ -224,11 +280,11 @@ export default function RequestBuilder({ onClose }: RequestBuilderProps) {
         {state.step === 'review' && (
           <Pressable
             onPress={handleSendRequest}
-            disabled={state.isLoading}
+            disabled={state.isLoading || state.voteMessage.trim().length === 0}
             style={({ pressed }) => [
               styles.button,
               styles.primaryButton,
-              (pressed || state.isLoading) && styles.buttonPressed,
+              (pressed || state.isLoading || state.voteMessage.trim().length === 0) && styles.buttonPressed,
             ]}
           >
             {state.isLoading ? (
@@ -316,9 +372,13 @@ function AttributeSelectionScreen({
 function ReviewScreen({
   credentialType,
   selectedAttributes,
+  voteMessage,
+  onVoteMessageChange,
 }: {
   credentialType: CredentialType;
   selectedAttributes: Set<string>;
+  voteMessage: string;
+  onVoteMessageChange: (value: string) => void;
 }) {
   const config = getCredentialTypeConfig(credentialType);
   if (!config) return null;
@@ -350,6 +410,19 @@ function ReviewScreen({
               </React.Fragment>
             ))}
           </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.reviewSection}>
+          <Text style={styles.reviewLabel}>Vote Msg</Text>
+          <TextInput
+            value={voteMessage}
+            onChangeText={onVoteMessageChange}
+            placeholder="e.g. vote_option_2"
+            placeholderTextColor="#999"
+            style={styles.messageInput}
+          />
         </View>
 
         <View style={styles.divider} />
@@ -489,6 +562,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: palette.textPrimary,
     marginVertical: 4,
+  },
+  messageInput: {
+    borderWidth: 1,
+    borderColor: '#d8d8d8',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#222',
+    backgroundColor: '#fff',
   },
   divider: {
     height: 1,

@@ -3,9 +3,9 @@ export type ISODateString = string;
 export type CurrencyCode = "USD" | "USDC" | "EUR" | "TOKEN" | string;
 
 export type SurveyStatus = "active" | "draft" | "results";
-export type RequirementType = "Age" | "Location" | "Education level" | "";
-export type QuestionType = "single_choice" | "multiple_choice" | "textarea";
-export type SortKey = "rewardDesc" | "rewardAsc" | "nameAsc";
+export type RequirementType = "Age" | "Country" | "Region" | "District" | "Location" | "Education level" | "";
+export type QuestionType = "single_choice" | "multiple_choice";
+export type SortKey = "nameAsc";
 export type SurveyListVariant =
   | "explore"
   | "available"
@@ -126,6 +126,7 @@ export interface SurveyCardData extends SurveySummary {
   listVariant: SurveyListVariant;
   primaryActionLabel?: string;
   primaryAction?: "vote" | "continue" | "details";
+  questions?: SurveyQuestion[];
 }
 
 export interface SurveyDetail extends SurveySummary {
@@ -152,6 +153,7 @@ export interface SurveyDraft {
   requirements: SurveyRequirement[];
   rewardPerVoter: number | null;
   voterCap: number | null;
+  anonymity: boolean | null;
 }
 
 export interface CreatedSurveyCardData {
@@ -173,7 +175,6 @@ export interface ParticipatedSurveySummary {
   title: string;
   category: string;
   votedAt: ISODateString;
-  rewardStatus: RewardStatus;
   reward?: Money;
 }
 

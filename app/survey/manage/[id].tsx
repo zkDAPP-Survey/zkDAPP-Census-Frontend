@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -14,204 +15,394 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 
-import {
-  CreatorRecentResponse,
-  SurveyManageDetail,
-  SurveyRequirement,
-} from "@/domain/models";
+import { SurveyManageDetail, SurveyRequirement } from "@/domain/models";
 import { palette } from "@/theme/palette";
+import { getMyCreatedElections } from "@/services/contractService";
+import { ContractElectionStatus } from "@/types/election";
+import { loadOrFetchElectionMetadata } from "@/utils/electionMetadataStore";
+import { loadRegisteredSurveyDetail } from "@/utils/registry/feed";
+import { showAlert } from "@/utils/platformAlert";
+import { createVocdoniClient } from "@/utils/vocdoni/sdk";
+import { getOrCreateDeviceWallet } from "@/utils/vocdoni/wallet";
 
-type ManageSurveyRecord = {
-  survey: SurveyManageDetail;
-  durationLabel: string;
-  closesLabel: string;
+type ResultChoice = {
+  id: string;
+  label: string;
+  votes: number;
+  percent: number;
 };
 
-const MANAGE_SURVEY_MOCK: Record<string, ManageSurveyRecord> = {
-  c1: {
-    survey: {
-      id: "c1",
-      title: "Consumer Spending Habits Q1 2025",
-      description: "Finance behavior survey for Q1 2025.",
-      status: "active",
-      categories: [{ id: "cat-finance", label: "Finance" }],
-      budget: {
-        rewardPerVoter: { amount: 1, currency: "USD" },
-        paidCap: 500,
-        remainingBudget: { amount: 253, currency: "USD" },
-      },
-      progress: {
-        responseCount: 583,
-        paidResponseCount: 247,
-        paidCap: 500,
-        paidSlotsLeft: 253,
-      },
-      timeInfo: {
-        closesAt: "2025-03-15T23:59:00Z",
-        daysRemaining: 23,
-      },
-      requirements: [
-        {
-          id: "req-1",
-          type: "Age",
-          value: "25-54",
-        },
-        {
-          id: "req-2",
-          type: "Location",
-          value: "SK",
-        },
-      ],
-      recentResponses: [
-        {
-          id: "r-1",
-          pseudonym: "Anon #4821",
-          respondedAt: "2025-02-20T10:18:00Z",
-          rewardStatus: "paid",
-          reward: { amount: 1, currency: "USD" },
-        },
-        {
-          id: "r-2",
-          pseudonym: "Anon #3307",
-          respondedAt: "2025-02-20T10:09:00Z",
-          rewardStatus: "paid",
-          reward: { amount: 1, currency: "USD" },
-        },
-        {
-          id: "r-3",
-          pseudonym: "Anon #9142",
-          respondedAt: "2025-02-20T09:52:00Z",
-          rewardStatus: "unpaid",
-        },
-        {
-          id: "r-4",
-          pseudonym: "Anon #2255",
-          respondedAt: "2025-02-20T09:39:00Z",
-          rewardStatus: "cap_reached",
-        },
-      ],
-      allowedActions: ["share", "end"],
-    },
-    durationLabel: "Feb 10 - Mar 15, 2025",
-    closesLabel: "Mar 15, 2025",
-  },
-  c2: {
-    survey: {
-      id: "c2",
-      title: "AI Product Attitudes",
-      description: "Track user trust and adoption across AI features.",
-      status: "active",
-      categories: [{ id: "cat-tech", label: "Technology" }],
-      budget: {
-        rewardPerVoter: { amount: 1.5, currency: "USD" },
-        paidCap: 150,
-        remainingBudget: { amount: 104, currency: "USD" },
-      },
-      progress: {
-        responseCount: 96,
-        paidResponseCount: 46,
-        paidCap: 150,
-        paidSlotsLeft: 104,
-      },
-      timeInfo: {
-        closesAt: "2025-03-08T23:59:00Z",
-        daysRemaining: 16,
-      },
-      requirements: [
-        {
-          id: "req-3",
-          type: "Age",
-          value: "18-45",
-        },
-        {
-          id: "req-4",
-          type: "Location",
-          value: "US",
-        },
-      ],
-      recentResponses: [
-        {
-          id: "r-5",
-          pseudonym: "Anon #1988",
-          respondedAt: "2025-02-20T10:15:00Z",
-          rewardStatus: "paid",
-          reward: { amount: 1.5, currency: "USD" },
-        },
-        {
-          id: "r-6",
-          pseudonym: "Anon #7420",
-          respondedAt: "2025-02-20T09:55:00Z",
-          rewardStatus: "paid",
-          reward: { amount: 1.5, currency: "USD" },
-        },
-      ],
-      allowedActions: ["share", "end"],
-    },
-    durationLabel: "Feb 18 - Mar 8, 2025",
-    closesLabel: "Mar 8, 2025",
-  },
+type QuestionResult = {
+  id: string;
+  title: string;
+  totalVotes: number;
+  choices: ResultChoice[];
 };
-
-function formatWholeMoney(amount: number, currency: string) {
-  return `${amount.toFixed(0)} ${currency}`;
-}
-
-function formatReward(amount: number, currency: string) {
-  return `+${amount.toFixed(2)} ${currency}`;
-}
-
-function getRelativeMinutes(isoDate: string) {
-  const responded = new Date(isoDate).getTime();
-  const now = new Date("2025-02-20T10:20:00Z").getTime();
-  const diff = Math.max(0, Math.round((now - responded) / (1000 * 60)));
-  return `${diff} min ago`;
-}
 
 function buildRequirements(requirements: SurveyRequirement[] = []) {
   return requirements.map((item) => `${item.type} ${item.value}`);
 }
 
-function getResponseRewardLabel(response: CreatorRecentResponse) {
-  const amount = response.reward?.amount;
-  if (typeof amount === "number" && amount > 0) {
-    return {
-      text: formatReward(amount, response.reward?.currency || "USD"),
-      color: palette.success,
-    };
+function formatDurationLabel(opensAt?: string, closesAt?: string) {
+  if (!opensAt && !closesAt) {
+    return "Open-ended";
   }
 
-  return {
-    text: "no reward",
-    color: palette.textMuted,
-  };
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  const openLabel = opensAt ? formatter.format(new Date(opensAt)) : "Unknown start";
+  const closeLabel = closesAt ? formatter.format(new Date(closesAt)) : "Open-ended";
+  return `${openLabel} - ${closeLabel}`;
 }
+
+function formatClosesLabel(closesAt?: string) {
+  if (!closesAt) {
+    return "Open-ended";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(closesAt));
+}
+
+const daysRemainingFrom = (iso?: string) => {
+  if (!iso) {
+    return 0;
+  }
+
+  const diffMs = new Date(iso).getTime() - Date.now();
+  return Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+};
+
+const getLocalizedText = (value: unknown): string => {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return String(record.default ?? record.en ?? Object.values(record)[0] ?? "");
+  }
+
+  return "";
+};
+
+const toNumberResult = (value: unknown): number => {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const buildQuestionResults = (
+  election: any,
+  questions: SurveyManageDetail["questions"] = []
+): QuestionResult[] => {
+  const rawQuestions = Array.isArray(election?.questions) ? election.questions : [];
+  const rawResults = Array.isArray(election?.results) ? election.results : [];
+  const sourceQuestions = questions.length > 0 ? questions : rawQuestions;
+
+  return sourceQuestions.map((question: any, questionIndex: number) => {
+    const rawQuestion = rawQuestions[questionIndex];
+    const sourceOptions = question.options ?? rawQuestion?.choices ?? rawQuestion?.options ?? [];
+    const resultValues = rawResults[questionIndex] ?? [];
+
+    const choices: ResultChoice[] = sourceOptions.map((option: any, choiceIndex: number) => {
+      const rawChoice = rawQuestion?.choices?.[choiceIndex] ?? rawQuestion?.options?.[choiceIndex];
+      const votes = toNumberResult(
+        resultValues[choiceIndex] ??
+          rawChoice?.results ??
+          option.results ??
+          0
+      );
+
+      return {
+        id: String(option.id ?? rawChoice?.id ?? `${questionIndex}-${choiceIndex}`),
+        label: String(
+          option.label ??
+            getLocalizedText(rawChoice?.title) ??
+            rawChoice?.label ??
+            `Option ${choiceIndex + 1}`
+        ),
+        votes,
+        percent: 0,
+      };
+    });
+
+    const totalVotes = choices.reduce((sum, choice) => sum + choice.votes, 0);
+
+    return {
+      id: String(question.id ?? `${questionIndex}`),
+      title: String(question.title ?? getLocalizedText(rawQuestion?.title) ?? `Question ${questionIndex + 1}`),
+      totalVotes,
+      choices: choices.map((choice) => ({
+        ...choice,
+        percent: totalVotes > 0 ? Math.round((choice.votes / totalVotes) * 100) : 0,
+      })),
+    };
+  });
+};
+
+const loadContractManageDetail = async (selectedId: string): Promise<SurveyManageDetail | null> => {
+  const chainId = selectedId.startsWith("chain-") ? Number(selectedId.replace("chain-", "")) : null;
+  const createdElections = await getMyCreatedElections();
+  const election = createdElections.find(
+    (candidate) =>
+      candidate.status === ContractElectionStatus.Started &&
+      (candidate.vocdoniElectionId === selectedId || candidate.id === chainId)
+  );
+
+  if (!election?.vocdoniElectionId) {
+    return null;
+  }
+
+  const wallet = await getOrCreateDeviceWallet();
+  const client = await createVocdoniClient(wallet);
+  client.setElectionId(election.vocdoniElectionId);
+  const vocdoniElection = await client.fetchElection(election.vocdoniElectionId);
+
+  const stored = await loadOrFetchElectionMetadata({
+    electionId: election.id,
+    metadataURI: election.metadataURI,
+    metadataHash: election.metadataHash,
+    eligibilityHash: election.eligibilityHash,
+  });
+  const metadata = stored?.metadata;
+  const eligibility = stored?.eligibility;
+  const responseCount = Number(vocdoniElection?.voteCount ?? election.registeredVoters);
+  const targetResponses = election.maxVoters || election.registeredVoters;
+  const endDateIso =
+    metadata?.endDate ??
+    (election.endDate > 0 ? new Date(election.endDate * 1000).toISOString() : undefined);
+  const startDateIso =
+    metadata?.startDate ??
+    (election.startDate > 0 ? new Date(election.startDate * 1000).toISOString() : undefined);
+
+  return {
+    id: election.vocdoniElectionId,
+    title: metadata?.title || `On-chain survey #${election.id}`,
+    description:
+      metadata?.description ||
+      "Contract-backed Vocdoni survey using the ERC1155 eligibility token census.",
+    status:
+      vocdoniElection?.status === "ENDED" ||
+      vocdoniElection?.status === "RESULTS" ||
+      (endDateIso && new Date(endDateIso).getTime() <= Date.now())
+        ? "results"
+        : "active",
+    categories: [
+      {
+        id: (metadata?.category || "on-chain").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        label: metadata?.category || "On-chain",
+      },
+    ],
+    tags: metadata?.tags.map((tag) => ({
+      id: tag.toLowerCase().replace(/[^a-z0-9]+/g, "-") || tag,
+      label: tag,
+    })),
+    estimatedMinutes: Math.max(1, metadata?.questions.length || 1),
+    progress: {
+      responseCount,
+      targetResponses,
+    },
+    eligibility: {
+      decision: "qualify",
+      matchedRequirements: [],
+      failedRequirements: [],
+      checkedAt: new Date().toISOString(),
+    },
+    requirements: eligibility?.requirements ?? [],
+    questions: metadata?.questions ?? [],
+    timeInfo: {
+      opensAt: startDateIso,
+      closesAt: endDateIso,
+      isOpen: true,
+      daysRemaining: daysRemainingFrom(endDateIso),
+      displayLabel: formatDurationLabel(startDateIso, endDateIso),
+    },
+    recentResponses: [],
+    allowedActions: ["share", "export_csv"],
+  };
+};
 
 export default function ManageSurveyPage() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const selectedId = Array.isArray(params.id) ? params.id[0] : params.id;
+
+  const [survey, setSurvey] = React.useState<SurveyManageDetail | null>(null);
+  const [questionResults, setQuestionResults] = React.useState<QuestionResult[]>([]);
+  const [vocdoniStatus, setVocdoniStatus] = React.useState<string | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [isRefreshingResults, setIsRefreshingResults] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
+  const [isEndingSurvey, setIsEndingSurvey] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
-  const record = useMemo(() => {
-    if (selectedId && MANAGE_SURVEY_MOCK[selectedId]) {
-      return MANAGE_SURVEY_MOCK[selectedId];
-    }
-    return MANAGE_SURVEY_MOCK.c1;
-  }, [selectedId]);
+  const refreshVocdoniResults = React.useCallback(async (surveyId: string, detail?: SurveyManageDetail) => {
+    const wallet = await getOrCreateDeviceWallet();
+    const client = await createVocdoniClient(wallet);
+    client.setElectionId(surveyId);
+    const election = await client.fetchElection(surveyId);
+    const nextResults = buildQuestionResults(election, detail?.questions ?? []);
+    const nextVoteCount = Number(election?.voteCount ?? detail?.progress?.responseCount ?? 0);
+    const nextStatus = String(election?.status ?? "");
 
-  const survey = record.survey;
+    setVocdoniStatus(nextStatus || null);
+    setQuestionResults(nextResults);
+    setSurvey((current) => {
+      const base = detail ?? current;
+      if (!base) {
+        return current;
+      }
+
+      return {
+        ...base,
+        status: nextStatus === "ENDED" || nextStatus === "RESULTS" ? "results" : base.status,
+        progress: {
+          ...base.progress,
+          responseCount: nextVoteCount,
+        },
+        timeInfo: {
+          ...base.timeInfo,
+          isOpen: nextStatus !== "ENDED" && nextStatus !== "RESULTS",
+        },
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSurvey = async () => {
+      try {
+        setIsLoading(true);
+        setErrorMessage(null);
+
+        if (!selectedId) {
+          throw new Error("Missing survey id.");
+        }
+
+        const surveyDetail = await loadRegisteredSurveyDetail(selectedId, {
+          excludeClosed: false,
+          excludeVoted: false,
+        });
+
+        if (surveyDetail) {
+          if (!isMounted) {
+            return;
+          }
+
+          const responseCount = surveyDetail.detail.progress?.responseCount ?? 0;
+          const targetResponses = surveyDetail.detail.progress?.targetResponses ?? 0;
+
+          const nextSurvey: SurveyManageDetail = {
+            ...surveyDetail.detail,
+            progress: {
+              ...surveyDetail.detail.progress,
+              responseCount,
+              targetResponses,
+            },
+            recentResponses: [],
+            allowedActions: ["share", "export_csv"],
+          };
+          setSurvey(nextSurvey);
+          await refreshVocdoniResults(selectedId, nextSurvey);
+          return;
+        }
+
+        const contractDetail = await loadContractManageDetail(selectedId);
+        if (!contractDetail) {
+          throw new Error("Survey not found in your contract-created Vocdoni surveys.");
+        }
+
+        if (isMounted) {
+          setSurvey(contractDetail);
+          await refreshVocdoniResults(contractDetail.id, contractDetail);
+        }
+      } catch (error) {
+        if (!isMounted) {
+          return;
+        }
+
+        setSurvey(null);
+        setErrorMessage(error instanceof Error ? error.message : "Unable to load survey.");
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadSurvey();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [refreshVocdoniResults, selectedId]);
+
+  const durationLabel = useMemo(
+    () => formatDurationLabel(survey?.timeInfo?.opensAt, survey?.timeInfo?.closesAt),
+    [survey?.timeInfo?.closesAt, survey?.timeInfo?.opensAt]
+  );
+  const closesLabel = useMemo(
+    () => formatClosesLabel(survey?.timeInfo?.closesAt),
+    [survey?.timeInfo?.closesAt]
+  );
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.centerBox}>
+          <ActivityIndicator color={palette.primary} />
+          <Text style={styles.centerText}>Loading survey dashboard...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!survey) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.centerBox}>
+          <Text style={styles.errorTitle}>Survey unavailable</Text>
+          <Text style={styles.centerText}>{errorMessage ?? "Unable to load survey dashboard."}</Text>
+          <Pressable onPress={() => router.back()} style={styles.backToAppButton}>
+            <Text style={styles.backToAppText}>Back</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const totalResponses = survey.progress?.responseCount ?? 0;
-  const paidResponses = survey.progress?.paidResponseCount ?? 0;
-  const paidCap = survey.progress?.paidCap ?? survey.budget?.paidCap ?? 0;
-  const paidSlotsLeft = survey.progress?.paidSlotsLeft ?? Math.max(0, paidCap - paidResponses);
-  const remainingBudget = survey.budget?.remainingBudget?.amount ?? 0;
-  const remainingBudgetCurrency = survey.budget?.remainingBudget?.currency ?? "USD";
-  const paidCapProgress = paidCap > 0 ? Math.min(1, paidResponses / paidCap) : 0;
-  const paidCapProgressLabel = `${Math.round(paidCapProgress * 100)}%`;
+  const targetResponses = survey.progress?.targetResponses ?? 0;
+  const responseProgress = targetResponses > 0 ? Math.min(1, totalResponses / targetResponses) : 0;
+  const responseProgressLabel = `${Math.round(responseProgress * 100)}%`;
   const daysRemaining = survey.timeInfo?.daysRemaining ?? 0;
-  const rewardPerVoter = survey.budget?.rewardPerVoter?.amount ?? 0;
-  const rewardCurrency = survey.budget?.rewardPerVoter?.currency ?? "USD";
   const requirements = buildRequirements(survey.requirements);
   const categoryLabel = survey.categories[0]?.label ?? "General";
+
+  const handleRefreshResults = async () => {
+    if (!survey || isRefreshingResults) {
+      return;
+    }
+
+    try {
+      setIsRefreshingResults(true);
+      await refreshVocdoniResults(survey.id, survey);
+    } catch (error) {
+      showAlert(
+        "Refresh failed",
+        error instanceof Error ? error.message : "Unable to refresh Vocdoni results."
+      );
+    } finally {
+      setIsRefreshingResults(false);
+    }
+  };
 
   const handleExportCsv = async () => {
     if (isExporting) return;
@@ -227,13 +418,7 @@ export default function ManageSurveyPage() {
           "category",
           "duration",
           "total_responses",
-          "paid_responses",
-          "paid_cap",
-          "paid_slots_left",
-          "reward_per_voter",
-          "reward_currency",
-          "remaining_budget",
-          "remaining_budget_currency",
+          "target_responses",
           "requirements",
         ],
         [
@@ -241,31 +426,12 @@ export default function ManageSurveyPage() {
           survey.title,
           survey.status,
           categoryLabel,
-          record.durationLabel,
+          durationLabel,
           String(totalResponses),
-          String(paidResponses),
-          String(paidCap),
-          String(paidSlotsLeft),
-          rewardPerVoter.toFixed(2),
-          rewardCurrency,
-          remainingBudget.toFixed(2),
-          remainingBudgetCurrency,
+          String(targetResponses),
           requirements.join(" | "),
         ],
-        [""],
-        ["response_id", "pseudonym", "responded_at", "reward_status", "reward_amount", "reward_currency"],
       ];
-
-      for (const response of survey.recentResponses ?? []) {
-        csvRows.push([
-          response.id,
-          response.pseudonym,
-          response.respondedAt,
-          response.rewardStatus,
-          response.reward ? response.reward.amount.toFixed(2) : "",
-          response.reward ? response.reward.currency : "",
-        ]);
-      }
 
       const escapeCsvCell = (value: string) => `"${value.replace(/"/g, "\"\"")}"`;
       const csvContent = csvRows
@@ -286,7 +452,7 @@ export default function ManageSurveyPage() {
       });
 
       if (Platform.OS === "web") {
-        Alert.alert("CSV exported", `File prepared: ${fileName}`);
+        showAlert("CSV exported", `File prepared: ${fileName}`);
         return;
       }
 
@@ -298,14 +464,73 @@ export default function ManageSurveyPage() {
           dialogTitle: "Export survey CSV",
         });
       } else {
-        Alert.alert("CSV exported", `Saved to ${fileUri}`);
+        showAlert("CSV exported", `Saved to ${fileUri}`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to export CSV.";
-      Alert.alert("Export failed", message);
+      showAlert("Export failed", message);
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const endSurvey = async () => {
+    if (!survey || isEndingSurvey) {
+      return;
+    }
+
+    try {
+      setIsEndingSurvey(true);
+      const wallet = await getOrCreateDeviceWallet();
+      const client = await createVocdoniClient(wallet);
+      client.setElectionId(survey.id);
+      await client.endElection(survey.id);
+      await refreshVocdoniResults(survey.id, survey);
+      showAlert(
+        "Survey ended",
+        "The Vocdoni election was ended successfully.",
+        [
+          {
+            text: "OK",
+            onPress: () =>
+              router.replace({
+                pathname: "/(tabs)/mySurveys",
+                params: { tab: "created" },
+              }),
+          },
+        ]
+      );
+    } catch (error) {
+      showAlert(
+        "End failed",
+        error instanceof Error ? error.message : "Unable to end this survey on Vocdoni."
+      );
+    } finally {
+      setIsEndingSurvey(false);
+    }
+  };
+
+  const handleEndSurvey = () => {
+    if (survey.status === "results" || vocdoniStatus === "ENDED" || vocdoniStatus === "RESULTS") {
+      showAlert("Survey already ended", "This Vocdoni election is already ended.");
+      return;
+    }
+
+    if (Platform.OS === "web") {
+      if (typeof window !== "undefined" && window.confirm("End this survey now? Voters will no longer be able to submit votes.")) {
+        endSurvey();
+      }
+      return;
+    }
+
+    Alert.alert(
+      "End survey?",
+      "Voters will no longer be able to submit votes. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "End Survey", style: "destructive", onPress: endSurvey },
+      ]
+    );
   };
 
   return (
@@ -330,7 +555,9 @@ export default function ManageSurveyPage() {
 
           <View style={styles.livePill}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE - {categoryLabel}</Text>
+            <Text style={styles.liveText}>
+              {survey.status === "results" ? "CLOSED" : "LIVE"} - {vocdoniStatus ?? categoryLabel}
+            </Text>
           </View>
 
           <View style={styles.statsRow}>
@@ -339,72 +566,83 @@ export default function ManageSurveyPage() {
               <Text style={styles.statLabel}>Total resp.</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{paidResponses}</Text>
-              <Text style={styles.statLabel}>Paid resp.</Text>
+              <Text style={styles.statValue}>{targetResponses}</Text>
+              <Text style={styles.statLabel}>Target</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{paidCap}</Text>
-              <Text style={styles.statLabel}>Paid cap</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{formatWholeMoney(remainingBudget, remainingBudgetCurrency)}</Text>
-              <Text style={styles.statLabel}>Remaining</Text>
+              <Text style={styles.statValue}>{daysRemaining}</Text>
+              <Text style={styles.statLabel}>Days left</Text>
             </View>
           </View>
 
           <View style={styles.progressWrap}>
             <View style={styles.progressHeader}>
-              <Text style={styles.progressLabel}>Paid cap progress</Text>
+              <Text style={styles.progressLabel}>Response progress</Text>
               <Text style={styles.progressValue}>
-                {paidCapProgressLabel} - {paidSlotsLeft} slots left
+                {responseProgressLabel}
               </Text>
             </View>
             <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${paidCapProgress * 100}%` }]} />
+              <View style={[styles.progressFill, { width: `${responseProgress * 100}%` }]} />
             </View>
             <Text style={styles.progressHint}>
-              Closes {record.closesLabel} - {daysRemaining} days remaining
+              Closes {closesLabel}{daysRemaining > 0 ? ` - ${daysRemaining} days remaining` : ""}
             </Text>
           </View>
         </View>
 
-        <View style={styles.warningBox}>
-          <MaterialIcons name="error-outline" size={16} color={palette.orange} />
-          <Text style={styles.warningText}>
-            {paidSlotsLeft} paid slots remaining. Responses after the cap are still recorded but voters
-            will not be rewarded.
-          </Text>
-        </View>
-
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Responses</Text>
+            <Text style={styles.sectionTitle}>Live Results</Text>
             <Pressable
-              onPress={() => router.push(`/survey/manage/${survey.id}/responses`)}
-              style={({ pressed }) => [styles.linkButton, pressed && styles.linkButtonPressed]}
+              onPress={handleRefreshResults}
+              disabled={isRefreshingResults}
+              style={({ pressed }) => [
+                styles.linkButton,
+                pressed && !isRefreshingResults && styles.linkButtonPressed,
+                isRefreshingResults && styles.linkButtonDisabled,
+              ]}
             >
-              <Text style={styles.linkText}>View all</Text>
+              <Text style={styles.linkText}>{isRefreshingResults ? "Refreshing..." : "Refresh"}</Text>
             </Pressable>
           </View>
 
-          {(survey.recentResponses ?? []).map((response, index) => {
-            const rewardLabel = getResponseRewardLabel(response);
-            const initial = response.pseudonym.charAt(0).toUpperCase();
-            const isLast = index === (survey.recentResponses ?? []).length - 1;
+          {questionResults.length > 0 ? (
+            <View style={styles.resultsContent}>
+              {questionResults.map((question) => (
+                <View key={question.id} style={styles.resultQuestion}>
+                  <View style={styles.resultQuestionHeader}>
+                    <Text style={styles.resultQuestionTitle}>{question.title}</Text>
+                    <Text style={styles.resultQuestionTotal}>{question.totalVotes} votes</Text>
+                  </View>
 
-            return (
-              <View key={response.id} style={[styles.responseRow, !isLast && styles.rowDivider]}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{initial}</Text>
+                  {question.choices.length > 0 ? (
+                    question.choices.map((choice) => (
+                      <View key={choice.id} style={styles.resultChoice}>
+                        <View style={styles.resultChoiceHeader}>
+                          <Text style={styles.resultChoiceLabel}>{choice.label}</Text>
+                          <Text style={styles.resultChoiceValue}>
+                            {choice.votes} ({choice.percent}%)
+                          </Text>
+                        </View>
+                        <View style={styles.resultBarTrack}>
+                          <View style={[styles.resultBarFill, { width: `${choice.percent}%` }]} />
+                        </View>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.emptyResultsText}>No choices found for this question.</Text>
+                  )}
                 </View>
-                <View style={styles.responseInfo}>
-                  <Text style={styles.responseName}>{response.pseudonym}</Text>
-                  <Text style={styles.responseTime}>{getRelativeMinutes(response.respondedAt)}</Text>
-                </View>
-                <Text style={[styles.responseReward, { color: rewardLabel.color }]}>{rewardLabel.text}</Text>
-              </View>
-            );
-          })}
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyResults}>
+              <Text style={styles.emptyResultsText}>
+                No result rows returned yet. Refresh after votes are submitted.
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.sectionCard}>
@@ -436,15 +674,15 @@ export default function ManageSurveyPage() {
             <Text style={styles.infoLabel} numberOfLines={1}>
               Duration
             </Text>
-            <Text style={styles.infoValue}>{record.durationLabel}</Text>
+            <Text style={styles.infoValue}>{durationLabel}</Text>
           </View>
 
           <View style={[styles.infoRow, styles.rowDivider]}>
             <Text style={styles.infoLabel} numberOfLines={1}>
-              Paid cap
+              Response target
             </Text>
             <Text style={styles.infoValue}>
-              {paidCap} voters - ${rewardPerVoter.toFixed(2)} each
+              {targetResponses > 0 ? `${targetResponses} voters` : "Open registration"}
             </Text>
           </View>
 
@@ -453,11 +691,15 @@ export default function ManageSurveyPage() {
               Requirements
             </Text>
             <View style={styles.requirementsWrap}>
-              {requirements.map((item) => (
-                <View key={item} style={styles.requirementPill}>
-                  <Text style={styles.requirementText}>{item}</Text>
-                </View>
-              ))}
+              {requirements.length > 0 ? (
+                requirements.map((item) => (
+                  <View key={item} style={styles.requirementPill}>
+                    <Text style={styles.requirementText}>{item}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.infoValue}>No requirements</Text>
+              )}
             </View>
           </View>
         </View>
@@ -468,9 +710,17 @@ export default function ManageSurveyPage() {
           <MaterialIcons name="share" size={15} color={palette.primaryDark} />
           <Text style={styles.shareText}>Share</Text>
         </Pressable>
-        <Pressable style={({ pressed }) => [styles.endButton, pressed && styles.endButtonPressed]}>
+        <Pressable
+          disabled={isEndingSurvey}
+          onPress={handleEndSurvey}
+          style={({ pressed }) => [
+            styles.endButton,
+            pressed && !isEndingSurvey && styles.endButtonPressed,
+            isEndingSurvey && styles.endButtonDisabled,
+          ]}
+        >
           <MaterialIcons name="cancel" size={15} color={palette.warning} />
-          <Text style={styles.endText}>End Survey</Text>
+          <Text style={styles.endText}>{isEndingSurvey ? "Ending..." : "End Survey"}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -484,6 +734,36 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingBottom: 98,
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  centerText: {
+    color: palette.textSecondary,
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  errorTitle: {
+    color: palette.primaryDark,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  backToAppButton: {
+    marginTop: 8,
+    backgroundColor: palette.primary,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  backToAppText: {
+    color: palette.white,
+    fontWeight: "700",
+    fontSize: 14,
   },
   hero: {
     backgroundColor: palette.primaryPressed,
@@ -614,26 +894,6 @@ const styles = StyleSheet.create({
     color: palette.white50,
     fontSize: 10,
   },
-  warningBox: {
-    marginTop: 16,
-    marginHorizontal: 20,
-    borderWidth: 1,
-    borderColor: palette.orangeBorder,
-    borderRadius: 10,
-    backgroundColor: palette.surfaceMuted,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  warningText: {
-    flex: 1,
-    color: palette.orange,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "500",
-  },
   sectionCard: {
     marginTop: 14,
     marginHorizontal: 20,
@@ -642,6 +902,71 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: palette.white,
     paddingBottom: 4,
+  },
+  resultsContent: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 14,
+  },
+  resultQuestion: {
+    gap: 10,
+  },
+  resultQuestionHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  resultQuestionTitle: {
+    flex: 1,
+    color: palette.primaryDark,
+    fontSize: 13,
+    fontWeight: "800",
+    lineHeight: 18,
+  },
+  resultQuestionTotal: {
+    color: palette.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  resultChoice: {
+    gap: 5,
+  },
+  resultChoiceHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  resultChoiceLabel: {
+    flex: 1,
+    color: palette.textPrimary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  resultChoiceValue: {
+    color: palette.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  resultBarTrack: {
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: palette.surfaceMuted,
+    overflow: "hidden",
+  },
+  resultBarFill: {
+    height: "100%",
+    borderRadius: 999,
+    backgroundColor: palette.primary,
+  },
+  emptyResults: {
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+  },
+  emptyResultsText: {
+    color: palette.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
   },
   sectionHeader: {
     height: 40,
@@ -673,47 +998,9 @@ const styles = StyleSheet.create({
   linkButtonDisabled: {
     opacity: 0.6,
   },
-  responseRow: {
-    minHeight: 45,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    flexDirection: "row",
-    alignItems: "center",
-  },
   rowDivider: {
     borderBottomWidth: 1,
     borderBottomColor: palette.surfaceSoft,
-  },
-  avatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: palette.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-  avatarText: {
-    color: palette.white,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  responseInfo: {
-    flex: 1,
-  },
-  responseName: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: palette.primaryDark,
-  },
-  responseTime: {
-    marginTop: 2,
-    fontSize: 10,
-    color: palette.textMuted,
-  },
-  responseReward: {
-    fontSize: 13,
-    fontWeight: "500",
   },
   infoRow: {
     minHeight: 46,
@@ -818,6 +1105,9 @@ const styles = StyleSheet.create({
   endButtonPressed: {
     backgroundColor: palette.warningLight,
     transform: [{ scale: 0.985 }],
+  },
+  endButtonDisabled: {
+    opacity: 0.6,
   },
   endText: {
     fontSize: 14,

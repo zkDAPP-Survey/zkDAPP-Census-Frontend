@@ -17,7 +17,7 @@ import { SurveyQuestion, QuestionType, SurveyQuestionOption } from "@/domain/mod
 import { palette } from "@/theme/palette";
 import { useSurveyDraft } from "@/utils/SurveyDraftContext";
 
-const TYPES: QuestionType[] = ["multiple_choice", "single_choice", "textarea"];
+const TYPES: QuestionType[] = ["multiple_choice", "single_choice"];
 
 const makeId = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
@@ -54,7 +54,7 @@ export default function QuestionsStep() {
             ? draft.questions
             : [
                 makeQuestion(),
-                makeQuestion({ type: "textarea", isRequired: false, options: [] }),
+                makeQuestion({ isRequired: false, options: [] }),
             ]
     );
 
@@ -90,9 +90,6 @@ export default function QuestionsStep() {
             prev.map((q) => {
                 if (q.id !== id) return q;
 
-                if (type === "textarea") {
-                    return { ...q, type, options: [] };
-                }
 
                 return {
                     ...q,
@@ -202,7 +199,6 @@ export default function QuestionsStep() {
                     <View style={styles.stepsRow}>
                         <View style={styles.stepPill} />
                         <View style={[styles.stepPill, styles.stepPillActive]} />
-                        <View style={styles.stepPill} />
                         <View style={styles.stepPill} />
                     </View>
                 </View>
@@ -367,14 +363,6 @@ export default function QuestionsStep() {
                                         </View>
                                     )}
 
-                                    {q.type === "textarea" && (
-                                        <View style={[styles.paragraphBox, { marginTop: 14 }]}>
-                                            <Text style={styles.paragraphPlaceholder}>
-                                                Answer text (long) — no predefined options
-                                            </Text>
-                                        </View>
-                                    )}
-
                                     {err && (
                                         <Text style={styles.inlineErrorText}>
                                             {err === "TITLE_REQUIRED" &&
@@ -457,7 +445,7 @@ export default function QuestionsStep() {
                     </Pressable>
 
                     <Pressable style={styles.nextBtn} onPress={onNext}>
-                        <Text style={styles.nextText}>Next (2/4)</Text>
+                        <Text style={styles.nextText}>Next (2/3)</Text>
                         <Text style={styles.nextArrow}>›</Text>
                     </Pressable>
                 </View>

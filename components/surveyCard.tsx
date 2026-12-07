@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
-import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -42,7 +42,6 @@ export default function SurveyCard({ survey, onVote, voteLabel = "Vote" }: Props
         <View style={styles.card}>
             <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>{survey.title}</Text>
-                <Text style={styles.rewardText}>{survey.budget?.rewardPerVoter?.amount.toFixed(2) ?? "0.00"} {survey.budget?.rewardPerVoter?.currency ?? "USD"}</Text>
             </View>
 
             <Text style={styles.descriptionText}>{survey.description}</Text>
@@ -61,11 +60,38 @@ export default function SurveyCard({ survey, onVote, voteLabel = "Vote" }: Props
                 })}
             </View>
 
+            {(survey.requirements?.length ?? 0) > 0 && (
+                <View style={styles.infoBlock}>
+                    <Text style={styles.infoLabel}>Eligibility</Text>
+                    {survey.requirements?.map((requirement) => (
+                        <Text key={requirement.id} style={styles.infoText}>
+                            {requirement.type}: {requirement.value}
+                        </Text>
+                    ))}
+                </View>
+            )}
+
+            {(survey.questions?.length ?? 0) > 0 && (
+                <View style={styles.infoBlock}>
+                    <Text style={styles.infoLabel}>Questions</Text>
+                    {survey.questions?.slice(0, 3).map((question) => (
+                        <Text key={question.id} style={styles.infoText}>
+                            {question.order}. {question.title}
+                        </Text>
+                    ))}
+                    {(survey.questions?.length ?? 0) > 3 && (
+                        <Text style={styles.infoText}>
+                            +{(survey.questions?.length ?? 0) - 3} more
+                        </Text>
+                    )}
+                </View>
+            )}
+
             <View style={styles.divider} />
 
             <View style={styles.cardFooter}>
                 <View style={styles.metaRow}>
-                    <FontAwesome6 name="clock" size={13} color={palette.black} />
+                    <MaterialIcons name="schedule" size={13} color={palette.black} />
                     <Text style={styles.metaText}>{survey.estimatedMinutes} min</Text>
                 </View>
                 <View style={styles.metaRow}>
@@ -120,11 +146,6 @@ const styles = StyleSheet.create({
         fontWeight: "700",
         lineHeight: 22,
     },
-    rewardText: {
-        color: palette.success,
-        fontSize: 26 / 2,
-        fontWeight: "700",
-    },
     descriptionText: {
         color: palette.textSecondary,
         fontSize: 23 / 2,
@@ -143,6 +164,24 @@ const styles = StyleSheet.create({
     tagText: {
         fontSize: 11,
         fontWeight: "600",
+    },
+    infoBlock: {
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: palette.border,
+        backgroundColor: palette.surfaceMuted,
+        padding: 10,
+        gap: 4,
+    },
+    infoLabel: {
+        color: palette.primaryDark,
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    infoText: {
+        color: palette.textSecondary,
+        fontSize: 12,
+        lineHeight: 17,
     },
     divider: {
         height: 1,

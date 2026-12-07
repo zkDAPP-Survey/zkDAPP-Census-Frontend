@@ -21,9 +21,74 @@ import { palette } from "@/theme/palette";
 
 const TAGS = ["Politics", "Finance", "Health", "Education", "Community", "Technology"];
 
-function formatDate(d?: Date | null) {
-  if (!d) return "";
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const formatDate = (d: Date) =>
+  d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+  });
+
+const toWebDateTimeValue = (date: Date | null) => {
+  if (!date) {
+    return "";
+  }
+
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+};
+
+const parseWebDateTimeValue = (value: string) => {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+type WebDateTimeInputProps = {
+  value: Date | null;
+  minimumDate?: Date | null;
+  placeholder: string;
+  hasError: boolean;
+  onChange: (date: Date | null) => void;
+};
+
+function WebDateTimeInput({
+  value,
+  minimumDate,
+  placeholder,
+  hasError,
+  onChange,
+}: WebDateTimeInputProps) {
+  return React.createElement("input", {
+    type: "datetime-local",
+    value: toWebDateTimeValue(value),
+    min: toWebDateTimeValue(minimumDate ?? null) || undefined,
+    "aria-label": placeholder,
+    onChange: (event: { target: { value: string } }) =>
+      onChange(parseWebDateTimeValue(event.target.value)),
+    style: {
+      flex: 1,
+      height: 54,
+      minWidth: 0,
+      borderWidth: hasError ? 1.5 : 1,
+      borderStyle: "solid",
+      borderColor: hasError ? "#EF4444" : "#E5E7EB",
+      borderRadius: 14,
+      paddingLeft: 14,
+      paddingRight: 14,
+      fontSize: 16,
+      color: value ? "#111827" : "#9CA3AF",
+      backgroundColor: hasError ? "#FEF2F2" : palette.white,
+      outline: "none",
+      fontFamily: "inherit",
+    },
+  });
 }
 
 export default function CreateSurvey() {
@@ -31,7 +96,9 @@ export default function CreateSurvey() {
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"start" | "end">("start");
+  const [androidPickerStep, setAndroidPickerStep] = useState<"date" | "time">("date");
   const [tempDate, setTempDate] = useState<Date>(new Date());
+  const [descriptionHeight, setDescriptionHeight] = useState(120);
 
   const [touched, setTouched] = useState({
     name: false,
@@ -73,7 +140,9 @@ export default function CreateSurvey() {
   // Validation
   const nameOk = surveyName.trim().length > 0;
   const descOk = description.trim().length > 0;
-  const durationOk = Platform.OS === "web" ? true : !!startDate && !!endDate;
+  // The contract rejects createElection unless endDate > startDate
+  const datesSet = !!startDate && !!endDate;
+  const durationOk = datesSet && endDate!.getTime() > startDate!.getTime();
   const isValid = nameOk && descOk && durationOk;
 
   const nameError = touched.name && !nameOk;
@@ -84,7 +153,7 @@ export default function CreateSurvey() {
     setTouched({
       name: true,
       description: true,
-      duration: Platform.OS === "web" ? false : true,
+      duration: true,
     });
   
     if (!isValid) return;
@@ -95,7 +164,8 @@ export default function CreateSurvey() {
   const openPicker = (mode: "start" | "end") => {
     setPickerMode(mode);
     const current = mode === "start" ? startDate : endDate;
-    setTempDate(current ?? new Date()); // for Android value
+    setTempDate(current ?? new Date());
+    setAndroidPickerStep("date");
     setPickerOpen(true);
   };
 
@@ -115,20 +185,38 @@ export default function CreateSurvey() {
   const onChangeAndroid = (event: DateTimePickerEvent, selectedDate?: Date) => {
     if (event.type === "dismissed") {
       setPickerOpen(false);
+      setAndroidPickerStep("date");
       return;
     }
 
     const chosen = selectedDate ?? tempDate;
 
+    if (androidPickerStep === "date") {
+      const nextDate = new Date(tempDate);
+      nextDate.setFullYear(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
+      setTempDate(nextDate);
+      setAndroidPickerStep("time");
+      return;
+    }
+
+    const finalDate = new Date(tempDate);
+    finalDate.setHours(
+      chosen.getHours(),
+      chosen.getMinutes(),
+      chosen.getSeconds(),
+      chosen.getMilliseconds()
+    );
+
     if (pickerMode === "start") {
-      setStart(chosen);
-      if (endDate && endDate < chosen) setEnd(chosen);
+      setStart(finalDate);
+      if (endDate && endDate < finalDate) setEnd(finalDate);
     } else {
-      if (startDate && chosen < startDate) setEnd(startDate);
-      else setEnd(chosen);
+      if (startDate && finalDate < startDate) setEnd(startDate);
+      else setEnd(finalDate);
     }
 
     setPickerOpen(false);
+    setAndroidPickerStep("date");
   };
 
   return (
@@ -152,7 +240,6 @@ export default function CreateSurvey() {
 
           <View style={styles.stepsRow}>
             <View style={[styles.stepPill, styles.stepPillActive]} />
-            <View style={styles.stepPill} />
             <View style={styles.stepPill} />
             <View style={styles.stepPill} />
           </View>
@@ -180,7 +267,12 @@ export default function CreateSurvey() {
           <TextInput
             placeholder="Describe what this survey is about..."
             placeholderTextColor="#9CA3AF"
-            style={[styles.input, styles.textarea, descError && styles.inputError]}
+            style={[
+              styles.input,
+              styles.textarea,
+              { height: descriptionHeight },
+              descError && styles.inputError,
+            ]}
             multiline
             value={description}
             onChangeText={setDesc}
@@ -191,44 +283,83 @@ export default function CreateSurvey() {
           {/* Duration */}
           <Text style={[styles.label, { marginTop: 16 }]}>Duration</Text>
 
-          <View style={styles.row}>
-            <Pressable
-              onPress={() => {
-                setTouched((p) => ({ ...p, duration: true }));
-                openPicker("start");
-              }}
-              style={[styles.dateBox, durationError && styles.inputError]}
-            >
-              <Text style={startDate ? styles.dateValue : styles.datePlaceholder}>
-                {startDate ? formatDate(startDate) : "Start"}
-              </Text>
-              <Ionicons name="calendar-outline" size={18} color="#111827" />
-            </Pressable>
+          {Platform.OS === "web" ? (
+            <View style={styles.row}>
+              <WebDateTimeInput
+                value={startDate}
+                placeholder="Start"
+                hasError={durationError}
+                onChange={(date) => {
+                  setTouched((p) => ({ ...p, duration: true }));
+                  setStart(date);
+                  if (date && endDate && endDate < date) setEnd(date);
+                }}
+              />
+              <WebDateTimeInput
+                value={endDate}
+                minimumDate={startDate}
+                placeholder="End"
+                hasError={durationError}
+                onChange={(date) => {
+                  setTouched((p) => ({ ...p, duration: true }));
+                  if (date && startDate && date < startDate) setEnd(startDate);
+                  else setEnd(date);
+                }}
+              />
+            </View>
+          ) : (
+            <View style={styles.row}>
+              <Pressable
+                onPress={() => {
+                  setTouched((p) => ({ ...p, duration: true }));
+                  openPicker("start");
+                }}
+                style={[styles.dateBox, durationError && styles.inputError]}
+              >
+                <Text style={[styles.dateText, startDate ? styles.dateValue : styles.datePlaceholder]}>
+                  {startDate ? formatDate(startDate) : "Start"}
+                </Text>
+                <View style={styles.dateIconWrap}>
+                  <Ionicons name="calendar-outline" size={18} color="#111827" />
+                </View>
+              </Pressable>
 
-            <Pressable
-              onPress={() => {
-                setTouched((p) => ({ ...p, duration: true }));
-                openPicker("end");
-              }}
-              style={[styles.dateBox, durationError && styles.inputError]}
-            >
-              <Text style={endDate ? styles.dateValue : styles.datePlaceholder}>
-                {endDate ? formatDate(endDate) : "End"}
-              </Text>
-              <Ionicons name="calendar-outline" size={18} color="#111827" />
-            </Pressable>
-          </View>
+              <Pressable
+                onPress={() => {
+                  setTouched((p) => ({ ...p, duration: true }));
+                  openPicker("end");
+                }}
+                style={[styles.dateBox, durationError && styles.inputError]}
+              >
+                <Text style={[styles.dateText, endDate ? styles.dateValue : styles.datePlaceholder]}>
+                  {endDate ? formatDate(endDate) : "End"}
+                </Text>
+                <View style={styles.dateIconWrap}>
+                  <Ionicons name="calendar-outline" size={18} color="#111827" />
+                </View>
+              </Pressable>
+            </View>
+          )}
 
-          {durationError && <Text style={styles.errorText}>Select start and end dates</Text>}
+          {durationError && (
+            <Text style={styles.errorText}>
+              {datesSet ? "End must be later than start" : "Select start and end dates"}
+            </Text>
+          )}
 
           {/* ANDROID picker */}
           {Platform.OS === "android" && pickerOpen && (
             <DateTimePicker
+              key={`${pickerMode}-${androidPickerStep}`}
               value={tempDate}
-              mode="date"
-              display="calendar"
+              mode={androidPickerStep}
+              display="default"
               onChange={onChangeAndroid}
-              minimumDate={pickerMode === "end" && startDate ? startDate : undefined}
+              minimumDate={
+                androidPickerStep === "date" && pickerMode === "end" && startDate
+                  ? startDate
+                  : undefined
+              }
             />
           )}
 
@@ -236,7 +367,7 @@ export default function CreateSurvey() {
           {Platform.OS === "ios" && (
             <DateTimePickerModal
               isVisible={pickerOpen}
-              mode="date"
+              mode="datetime"
               date={
                 pickerMode === "start"
                   ? startDate ?? new Date()
@@ -295,7 +426,7 @@ export default function CreateSurvey() {
             onPress={onNext}
             style={({ pressed }) => [styles.nextBtn, pressed && { opacity: 0.9 }]}
           >
-            <Text style={styles.nextText}>Next (1/4)</Text>
+            <Text style={styles.nextText}>Next (1/3)</Text>
             <Text style={styles.nextArrow}>›</Text>
           </Pressable>
         </View>
@@ -359,7 +490,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.white,
   },
   textarea: {
-    height: 120,
+    minHeight: 120,
     paddingTop: 14,
     textAlignVertical: "top",
   },
@@ -374,8 +505,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     backgroundColor: palette.white,
+  },
+  dateText: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  dateIconWrap: {
+    width: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   datePlaceholder: { fontSize: 16, color: "#9CA3AF" },
 

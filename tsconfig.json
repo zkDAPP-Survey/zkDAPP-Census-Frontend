@@ -6,12 +6,16 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "mopro-ffi": [
+        "./MoproReactNativeBindings/src/index.tsx"
       ]
     }
   },
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "**/*.d.ts",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ]

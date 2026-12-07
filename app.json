@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "zkDAPP-Survey-Frontend",
-    "slug": "zkDAPP-Survey-Frontend",
+    "name": "zkDAPP-Census",
+    "slug": "zkDAPP-Census-Frontend",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -33,6 +33,10 @@
             {
               "scheme": "zkdappsurveyfrontend",
               "host": "auth"
+            },
+            {
+              "scheme": "zkdappsurveyfrontend",
+              "host": "voting"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
@@ -57,7 +61,8 @@
           }
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,15 +1,10 @@
-/**
- * Credential Configuration for zkDAPP Survey App
- * 
- * This config defines:
- * - Available credential types (SD-JWT only for now)
- * - Their VCT identifiers (used in requests to Valera)
- * - Their ISO document types (used by Valera for credential matching)
- * - Available attributes for each type
- * - Default pre-selected attributes (matching Valera's defaults)
- */
-
-export type CredentialType = 'mdl' | 'pid' | 'health_id' | 'age_verification';
+export type CredentialType =
+  | 'mdl'
+  | 'pid'
+  | 'health_id'
+  | 'age_verification'
+  | 'residence_permit'
+  | 'passport';
 
 export interface CredentialAttribute {
   id: string;          // Attribute identifier (e.g., 'given_name')
@@ -22,6 +17,7 @@ export interface CredentialTypeConfig {
   label: string;
   description: string;
   vct: string;           // Verifiable Credential Type for SD-JWT
+  credentialTypes?: string[];
   isoDocType: string;    // ISO document type (for ISO mDoc matching)
   attributes: CredentialAttribute[];
 }
@@ -41,11 +37,8 @@ export const CREDENTIAL_TYPES: CredentialTypeConfig[] = [
       { id: 'family_name', label: 'Family Name', selected: true },
       { id: 'given_name', label: 'Given Name', selected: true },
       { id: 'birth_date', label: 'Birth Date', selected: true },
-      { id: 'age_over_18', label: 'Age Over 18', selected: false },
-      { id: 'age_over_21', label: 'Age Over 21', selected: false },
       { id: 'gender', label: 'Gender', selected: false },
       { id: 'nationality', label: 'Nationality', selected: false },
-      { id: 'resident_address', label: 'Resident Address', selected: false },
       { id: 'resident_city', label: 'Resident City', selected: false },
       { id: 'resident_postal_code', label: 'Resident Postal Code', selected: false },
       { id: 'resident_country', label: 'Resident Country', selected: false },
@@ -77,14 +70,11 @@ export const CREDENTIAL_TYPES: CredentialTypeConfig[] = [
       { id: 'age_over_13', label: 'Age Over 13', selected: false },
       { id: 'age_over_14', label: 'Age Over 14', selected: false },
       { id: 'age_over_16', label: 'Age Over 16', selected: false },
-      { id: 'age_over_18', label: 'Age Over 18', selected: false },
-      { id: 'age_over_21', label: 'Age Over 21', selected: false },
       { id: 'age_over_25', label: 'Age Over 25', selected: false },
       { id: 'height', label: 'Height', selected: false },
       { id: 'weight', label: 'Weight', selected: false },
       { id: 'eye_colour', label: 'Eye Colour', selected: false },
       { id: 'hair_colour', label: 'Hair Colour', selected: false },
-      { id: 'resident_address', label: 'Resident Address', selected: false },
       { id: 'resident_city', label: 'Resident City', selected: false },
       { id: 'resident_postal_code', label: 'Resident Postal Code', selected: false },
       { id: 'resident_country', label: 'Resident Country', selected: false },
@@ -114,23 +104,38 @@ export const CREDENTIAL_TYPES: CredentialTypeConfig[] = [
     ],
   },
   {
-    id: 'age_verification',
-    label: 'Age Verification',
-    description: 'Age Verification Credential',
-    vct: 'org.iso.18013.5.1.age_verification',
-    isoDocType: 'org.iso.18013.5.1.age_verification',
+    id: 'residence_permit',
+    label: 'Residence Permit',
+    description: 'Residence Permit Credential',
+    vct: 'ResidencePermit',
+    credentialTypes: ['ResidencePermit'],
+    isoDocType: 'ResidencePermit',
     attributes: [
-      { id: 'age_over_12', label: 'Age Over 12', selected: false },
-      { id: 'age_over_13', label: 'Age Over 13', selected: false },
-      { id: 'age_over_14', label: 'Age Over 14', selected: false },
-      { id: 'age_over_16', label: 'Age Over 16', selected: false },
-      { id: 'age_over_18', label: 'Age Over 18', selected: true },
-      { id: 'age_over_21', label: 'Age Over 21', selected: false },
-      { id: 'age_over_25', label: 'Age Over 25', selected: false },
-      { id: 'age_over_60', label: 'Age Over 60', selected: false },
-      { id: 'age_over_62', label: 'Age Over 62', selected: false },
-      { id: 'age_over_65', label: 'Age Over 65', selected: false },
-      { id: 'age_over_68', label: 'Age Over 68', selected: false },
+      { id: 'country_code', label: 'Country Code', selected: true },
+      { id: 'region', label: 'Region', selected: false },
+      { id: 'district', label: 'District', selected: false },
+      { id: 'first_name', label: 'First Name', selected: true },
+      { id: 'last_name', label: 'Last Name', selected: true },
+      { id: 'permit_number', label: 'Permit Number', selected: true },
+      { id: 'expiry_date', label: 'Expiry Date', selected: false },
+    ],
+  },
+  {
+    id: 'passport',
+    label: 'Passport',
+    description: 'Passport Credential',
+    vct: 'Passport8',
+    credentialTypes: ['Passport8'],
+    isoDocType: 'Passport8',
+    attributes: [
+      { id: 'first_name', label: 'First Name', selected: true },
+      { id: 'last_name', label: 'Last Name', selected: true },
+      { id: 'birth_date', label: 'Birth Date', selected: true },
+      { id: 'document_id', label: 'Document ID', selected: true },
+      { id: 'country_code', label: 'Country Code', selected: true },
+      { id: 'issuance_date', label: 'Issuance Date', selected: true },
+      { id: 'expiry_date', label: 'Expiry Date', selected: true },
+      { id: 'issuing_country', label: 'Issuing Country', selected: true },
     ],
   },
 ];

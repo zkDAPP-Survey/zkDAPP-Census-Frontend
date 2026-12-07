@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 import CreatedSurveyCard from "@/components/createdSurveyCard";
@@ -9,6 +9,9 @@ import { palette } from "@/theme/palette";
 type Props = {
     surveys: CreatedSurveyCardData[];
     onCreateNew: () => void;
+    isRefreshing?: boolean;
+    isLoading?: boolean;
+    onRefresh?: () => void;
     onManage: (id: string) => void;
     onEdit: (id: string) => void;
     onResults: (id: string) => void;
@@ -17,6 +20,9 @@ type Props = {
 export default function CreatedSurveys({
     surveys,
     onCreateNew,
+    isRefreshing = false,
+    isLoading = false,
+    onRefresh,
     onManage,
     onEdit,
     onResults,
@@ -55,7 +61,13 @@ export default function CreatedSurveys({
 
     return (
         <View style={styles.container}>
-            <FlatList
+            {isLoading ? (
+                <View style={styles.loadingState}>
+                    <ActivityIndicator color={palette.primary} />
+                    <Text style={styles.emptyText}>Loading your contract surveys...</Text>
+                </View>
+            ) : (
+                <FlatList
                 data={listData}
                 keyExtractor={(item, idx) =>
                     item.type === "card" ? `card-${item.survey.id}` : `header-${idx}`
@@ -76,24 +88,40 @@ export default function CreatedSurveys({
                 }}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
-            />
+                refreshControl={
+                    <RefreshControl
+                        refreshing={isRefreshing}
+                        onRefresh={onRefresh}
+                        tintColor={palette.primary}
+                    />
+                }
+                ListEmptyComponent={
+                    <View style={styles.emptyState}>
+                        <Text style={styles.emptyTitle}>No created surveys yet</Text>
+                        <Text style={styles.emptyText}>
+                            Create a survey or pull down to refresh your registry-backed list.
+                        </Text>
+                    </View>
+                }
+                />
+            )}
 
             <View style={styles.stickyWrap}>
                 <Pressable
                     onPress={onCreateNew}
                     android_ripple={{ color: palette.primaryLight }}
                     style={({ pressed }) => [
-                        styles.stickyBtn,
-                        pressed && styles.stickyBtnPressed,
+                        styles.secondaryBtn,
+                        pressed && styles.secondaryBtnPressed,
                     ]}
                 >
                     <MaterialIcons
                         name="add"
                         size={18}
-                        color={palette.white}
+                        color={palette.primary}
                         style={styles.stickyIcon}
                     />
-                    <Text style={styles.stickyText}>Create New Survey</Text>
+                    <Text style={styles.secondaryText}>Open Survey Builder</Text>
                 </Pressable>
             </View>
         </View>
@@ -108,7 +136,7 @@ const styles = StyleSheet.create({
     listContent: {
         paddingHorizontal: 16,
         paddingTop: 12,
-        paddingBottom: 110,
+        paddingBottom: 226,
     },
     sectionHeader: {
         marginTop: 6,
@@ -116,6 +144,34 @@ const styles = StyleSheet.create({
         color: palette.textSecondary,
         fontWeight: "700",
         fontSize: 13,
+    },
+    emptyState: {
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: palette.border,
+        backgroundColor: palette.white,
+        paddingHorizontal: 16,
+        paddingVertical: 20,
+        alignItems: "center",
+        gap: 8,
+    },
+    emptyTitle: {
+        color: palette.primaryDark,
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    emptyText: {
+        color: palette.textSecondary,
+        fontSize: 14,
+        textAlign: "center",
+        lineHeight: 20,
+    },
+    loadingState: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        paddingHorizontal: 16,
     },
     stickyWrap: {
         position: "absolute",
@@ -125,29 +181,31 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingTop: 10,
         paddingBottom: 18,
+        gap: 10,
         backgroundColor: palette.background,
         borderTopWidth: 1,
         borderTopColor: palette.border,
     },
-    stickyBtn: {
-        height: 54,
+    stickyIcon: {
+        fontWeight: "800",
+    },
+    secondaryBtn: {
+        height: 50,
         borderRadius: 16,
-        backgroundColor: palette.primary,
+        borderWidth: 1,
+        borderColor: palette.border,
+        backgroundColor: palette.white,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
     },
-    stickyBtnPressed: {
-        backgroundColor: "#1D4ED8",
-        transform: [{ scale: 0.985 }],
+    secondaryBtnPressed: {
+        backgroundColor: palette.primaryNegative,
     },
-    stickyIcon: {
-        fontWeight: "800",
-    },
-    stickyText: {
-        color: palette.white,
-        fontSize: 16,
-        fontWeight: "800",
+    secondaryText: {
+        color: palette.primaryDark,
+        fontSize: 15,
+        fontWeight: "700",
     },
 });

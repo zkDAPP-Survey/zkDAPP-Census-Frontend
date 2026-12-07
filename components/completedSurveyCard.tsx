@@ -3,25 +3,27 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 import { palette } from "@/theme/palette";
-import { Money } from "@/domain/models";
 
 type Props = {
     id: string;
     title: string;
     category: string;
     date: string;
-    reward?: Money | null;
+    actionLabel?: string;
+    onPress?: (id: string) => void;
 };
 
 export default function CompletedSurveyCard({
+    id,
     title,
     category,
     date,
-    reward,
+    actionLabel = "Vote recorded on Vocdoni",
+    onPress,
 }: Props) {
-    const isPaid = reward !== null && reward !== undefined && reward.amount > 0;
-
-    const handlePress = () => {};
+    const handlePress = () => {
+        onPress?.(id);
+    };
 
     return (
         <Pressable
@@ -36,19 +38,11 @@ export default function CompletedSurveyCard({
                         {category} | {date}
                     </Text>
 
-                    {isPaid ? (
-                        <View style={styles.paidBadge}>
-                            <Text style={styles.paidText}>
-                                Reward paid  +{reward.amount.toFixed(2)} {reward.currency}
-                            </Text>
-                        </View>
-                    ) : (
-                        <View style={styles.unpaidBadge}>
-                            <Text style={styles.unpaidText}>
-                                Paid cap reached - not paid
-                            </Text>
-                        </View>
-                    )}
+                    <View style={styles.recordedBadge}>
+                        <Text style={styles.recordedText}>
+                            {actionLabel}
+                        </Text>
+                    </View>
                 </View>
 
                 <View style={styles.checkCircle}>
@@ -96,27 +90,15 @@ const styles = StyleSheet.create({
         color: palette.textSecondary,
         marginBottom: 6,
     },
-    paidBadge: {
-        backgroundColor: palette.successLight,
+    recordedBadge: {
+        backgroundColor: palette.primaryNegative,
         paddingVertical: 8,
         paddingHorizontal: 14,
         borderRadius: 10,
         alignSelf: "flex-start",
     },
-    paidText: {
-        color: palette.success,
-        fontWeight: "500",
-        fontSize: 12,
-    },
-    unpaidBadge: {
-        backgroundColor: palette.orangeLight,
-        paddingVertical: 8,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        alignSelf: "flex-start",
-    },
-    unpaidText: {
-        color: palette.orange,
+    recordedText: {
+        color: palette.primary,
         fontWeight: "500",
         fontSize: 12,
     },

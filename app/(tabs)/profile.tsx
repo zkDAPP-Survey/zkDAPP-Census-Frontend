@@ -12,105 +12,146 @@ import {
 
 import { palette } from "@/theme/palette";
 import RequestBuilder from "@/components/RequestBuilder";
+import SdJwtParser from "@/components/SdJwtParser";
+import ProofGenerator from "@/components/ProofGenerator";
+import { useDeviceWallet } from "@/utils/vocdoni/WalletProvider";
+import { formatWalletAddress } from "@/utils/vocdoni/wallet";
+import { router } from "expo-router";
 
 export default function Profile() {
     const [newSurveysEnabled, setNewSurveysEnabled] = useState(true);
-    const [rewardUpdatesEnabled, setRewardUpdatesEnabled] = useState(true);
     const [activityEnabled, setActivityEnabled] = useState(false);
     const [showRequestBuilder, setShowRequestBuilder] = useState(false);
+    const [showSdJwtParser, setShowSdJwtParser] = useState(false);
+    const [showProofGenerator, setShowProofGenerator] = useState(false);
+    const { walletAddress, isLoading, error } = useDeviceWallet();
+    const walletDisplay = walletAddress ? formatWalletAddress(walletAddress) : "Wallet unavailable";
+    const walletSubtitle = isLoading
+        ? "Creating your device wallet..."
+        : error
+            ? "Wallet initialization failed"
+            : walletAddress ?? "Wallet unavailable";
 
     return (
-            <ScrollView
-                style={styles.screen}
-                contentContainerStyle={styles.content}
-                showsVerticalScrollIndicator={false}
-                contentInsetAdjustmentBehavior="never"
-            >
-                <View style={styles.profileCard}>
-                    <Text style={styles.profileName}>Tralalela Tralala</Text>
-                    <View style={styles.walletRow}>
-                        <Text style={styles.walletText}>0x3f4...e91c</Text>
-                        <MaterialIcons name="content-copy" size={14} color={palette.white50} />
+        <ScrollView
+            style={styles.screen}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            contentInsetAdjustmentBehavior="never"
+        >
+            <View style={styles.profileCard}>
+                <Text style={styles.profileName}>Tralalela Tralala</Text>
+                <View style={styles.walletRow}>
+                    <Text style={styles.walletText}>
+                        {isLoading ? "Preparing wallet..." : walletDisplay}
+                    </Text>
+                    <MaterialIcons name="content-copy" size={14} color={palette.white50} />
+                </View>
+
+                <View style={styles.badgesRow}>
+                    <View style={styles.badgePrimary}>
+                        <Text style={styles.badgePrimaryText}>Voter</Text>
                     </View>
-
-                    <View style={styles.badgesRow}>
-                        <View style={styles.badgePrimary}>
-                            <Text style={styles.badgePrimaryText}>Voter</Text>
-                        </View>
-                        <View style={styles.badgeSecondary}>
-                            <Text style={styles.badgeSecondaryText}>Survey Creator</Text>
-                        </View>
+                    <View style={styles.badgeSecondary}>
+                        <Text style={styles.badgeSecondaryText}>Survey Creator</Text>
                     </View>
                 </View>
+            </View>
 
-                <Text style={styles.sectionLabel}>Account</Text>
-                <View style={styles.card}>
-                    <SettingRow
-                        title="Edit Nickname"
-                        subtitle="Set a display name"
-                        withBorder
-                    />
-                    <SettingRow
-                        title="Voter Eligibility Profile"
-                        subtitle="Age, location, demographics"
-                        withBorder
-                    />
-                    <SettingRow
-                        title="Connected Wallet"
-                        subtitle="0x3f4a...e91c"
-                    />
-                </View>
+            <Text style={styles.sectionLabel}>Account</Text>
+            <View style={styles.card}>
+                <SettingRow
+                    title="Edit Nickname"
+                    subtitle="Set a display name"
+                    withBorder
+                />
+                <SettingRow
+                    title="Voter Eligibility Profile"
+                    subtitle="Age, location, demographics"
+                    withBorder
+                    onPress={() => router.navigate("/voter-eligibility-profile")}
+                />
+                <SettingRow
+                    title="Connected Wallet"
+                    subtitle={walletSubtitle}
+                />
+            </View>
 
-                <Text style={styles.sectionLabel}>Notifications</Text>
-                <View style={styles.card}>
-                    <ToggleRow
-                        title="New Surveys for Me"
-                        subtitle="When matching surveys appear"
-                        value={newSurveysEnabled}
-                        onValueChange={setNewSurveysEnabled}
-                        withBorder
-                    />
-                    <ToggleRow
-                        title="Reward Updates"
-                        subtitle="Payouts and confirmations"
-                        value={rewardUpdatesEnabled}
-                        onValueChange={setRewardUpdatesEnabled}
-                        withBorder
-                    />
-                    <ToggleRow
-                        title="My Survey Activity"
-                        subtitle="New responses, milestones"
-                        value={activityEnabled}
-                        onValueChange={setActivityEnabled}
-                    />
-                </View>
+            <Text style={styles.sectionLabel}>Notifications</Text>
+            <View style={styles.card}>
+                <ToggleRow
+                    title="New Surveys for Me"
+                    subtitle="When matching surveys appear"
+                    value={newSurveysEnabled}
+                    onValueChange={setNewSurveysEnabled}
+                    withBorder
+                />
+                <ToggleRow
+                    title="My Survey Activity"
+                    subtitle="New responses, milestones"
+                    value={activityEnabled}
+                    onValueChange={setActivityEnabled}
+                />
+            </View>
 
-                <Text style={styles.sectionLabel}>Support</Text>
-                <View style={styles.card}>
-                    <SettingRow title="Help Center" withBorder />
-                    <SettingRow title="Rate the App" />
-                </View>
+            <Text style={styles.sectionLabel}>Support</Text>
+            <View style={styles.card}>
+                <SettingRow title="Help Center" withBorder />
+                <SettingRow title="Rate the App" />
+            </View>
 
-                <Text style={styles.sectionLabel}>Test Tools</Text>
-                <View style={styles.card}>
-                    <Pressable
-                        style={[styles.row, styles.testToolRow]}
-                        onPress={() => setShowRequestBuilder(true)}
-                    >
-                        <Text style={styles.testToolText}>Open Request Builder</Text>
-                        <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
-                    </Pressable>
-                </View>
-
-                <Modal
-                    visible={showRequestBuilder}
-                    animationType="slide"
-                    presentationStyle="formSheet"
-                    onRequestClose={() => setShowRequestBuilder(false)}
+            <Text style={styles.sectionLabel}>Test Tools</Text>
+            <View style={styles.card}>
+                <Pressable
+                    style={[styles.row, styles.testToolRow, styles.rowBorder]}
+                    onPress={() => setShowRequestBuilder(true)}
                 >
-                    <RequestBuilder onClose={() => setShowRequestBuilder(false)} />
-                </Modal>
-            </ScrollView>
+                    <Text style={styles.testToolText}>Open Request Builder</Text>
+                    <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
+                </Pressable>
+                <Pressable
+                    style={[styles.row, styles.testToolRow, styles.rowBorder]}
+                    onPress={() => setShowSdJwtParser(true)}
+                >
+                    <Text style={styles.testToolText}>SD-JWT Parser</Text>
+                    <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
+                </Pressable>
+                <Pressable
+                    style={[styles.row, styles.testToolRow]}
+                    onPress={() => setShowProofGenerator(true)}
+                >
+                    <Text style={styles.testToolText}>Proof Generator</Text>
+                    <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
+                </Pressable>
+            </View>
+
+            <Modal
+                visible={showRequestBuilder}
+                animationType="slide"
+                presentationStyle="formSheet"
+                onRequestClose={() => setShowRequestBuilder(false)}
+            >
+                <RequestBuilder onClose={() => setShowRequestBuilder(false)} />
+            </Modal>
+
+            <Modal
+                visible={showSdJwtParser}
+                animationType="slide"
+                presentationStyle="formSheet"
+                onRequestClose={() => setShowSdJwtParser(false)}
+            >
+                <SdJwtParser onClose={() => setShowSdJwtParser(false)} />
+            </Modal>
+
+            <Modal
+                visible={showProofGenerator}
+                animationType="slide"
+                presentationStyle="formSheet"
+                onRequestClose={() => setShowProofGenerator(false)}
+            >
+                <ProofGenerator onClose={() => setShowProofGenerator(false)} />
+            </Modal>
+        </ScrollView>
     );
 }
 
@@ -118,13 +159,15 @@ function SettingRow({
     title,
     subtitle,
     withBorder = false,
+    onPress,
 }: {
     title: string;
     subtitle?: string;
     withBorder?: boolean;
+    onPress?: () => void;
 }) {
     return (
-        <Pressable style={[styles.row, withBorder && styles.rowBorder]}>
+        <Pressable style={[styles.row, withBorder && styles.rowBorder]} onPress={onPress}>
             <View style={styles.rowTextWrap}>
                 <Text style={styles.rowTitle}>{title}</Text>
                 {subtitle ? <Text style={styles.rowSubtitle}>{subtitle}</Text> : null}
