@@ -50,7 +50,7 @@ export const resolveIpfsGatewayUrl = (uri: string) => {
 };
 
 const uploadToPinata = async (fileName: string, text: string) => {
-  const boundary = `----zkdapp-survey-${Date.now().toString(16)}`;
+  const boundary = `----zkdapp-census-${Date.now().toString(16)}`;
   const response = await fetch(PINATA_UPLOAD_URL, {
     method: "POST",
     headers: {
@@ -96,7 +96,7 @@ export const uploadElectionMetadataDocument = async (document: ElectionMetadataD
     );
   }
 
-  const boundary = `----zkdapp-survey-${Date.now().toString(16)}`;
+  const boundary = `----zkdapp-census-${Date.now().toString(16)}`;
   const response = await fetch(LIGHTHOUSE_UPLOAD_URL, {
     method: "POST",
     headers: {
