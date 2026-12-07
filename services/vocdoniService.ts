@@ -333,7 +333,8 @@ export const buildVocdoniTokenCensusSpec = (
   },
   electionType: {
     dynamicCensus: false,
-    anonymous: Boolean(metadata?.anonymity),
+    // vochain rejects anonymous processes
+    anonymous: false,
   },
   voteType: {
     maxCount: metadata ? resolveMaxCount(metadata) : 1,

@@ -461,6 +461,9 @@ export const registerForElection = async (electionId: number, proof: Groth16Proo
   const voter = await getVoterWalletForElection(electionId);
 
   let payload: { ok?: boolean; error?: string; txHash?: string; blockNumber?: number };
+  // for eval
+  const relayStart = Date.now();
+  console.log("[timing] register:relay-start", { electionId });
   try {
     const response = await fetch(`${RELAYER_URL}/relay/register`, {
       method: "POST",
@@ -477,7 +480,15 @@ export const registerForElection = async (electionId: number, proof: Groth16Proo
     throw new Error(payload.error || "The relayer could not submit the registration.");
   }
 
+  const relayMs = Date.now() - relayStart;
   const registered = await isUserRegistered(electionId, voter.address);
+  console.log("[timing] register:done", {
+    electionId,
+    relayMs,
+    tokenCheckMs: Date.now() - relayStart - relayMs,
+    totalMs: Date.now() - relayStart,
+    blockNumber: payload.blockNumber ?? null,
+  });
   return {
     txHash: payload.txHash,
     blockNumber: payload.blockNumber ?? null,

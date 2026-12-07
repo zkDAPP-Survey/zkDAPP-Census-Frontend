@@ -7,6 +7,7 @@ import {
 } from "@/types/election";
 import { hashJson } from "@/utils/hash";
 import { fetchElectionMetadataDocument } from "@/utils/ipfs";
+import { computeEligibilityHash, resolveEligibilityRules } from "@/utils/zk/eligibilityRules";
 
 const STORE_PREFIX = "surveyElection.metadata.";
 
@@ -97,7 +98,9 @@ export const loadOrFetchElectionMetadata = async ({
 
   const document = await fetchElectionMetadataDocument(metadataURI);
   const fetchedMetadataHash = hashJson(document.metadata);
-  const fetchedEligibilityHash = hashJson(document.eligibility);
+  const fetchedEligibilityHash = computeEligibilityHash(
+    resolveEligibilityRules(document.eligibility?.requirements ?? [])
+  );
 
   if (fetchedMetadataHash.toLowerCase() !== metadataHash.toLowerCase()) {
     throw new Error(`Metadata hash mismatch for election ${electionId}.`);
